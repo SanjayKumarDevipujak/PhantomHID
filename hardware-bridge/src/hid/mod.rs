@@ -76,11 +76,22 @@ fn default_left() -> String {
     "left".to_string()
 }
 
-/// Maps normalized 0..1000 coordinates to 0..32767 USB Absolute HID space.
+/// Maps normalized 0..1000 coordinates to 0..32767 USB Absolute HID space,
+/// accounting for calibrated active-video letterbox/pillarbox bounds.
 pub fn map_to_usb_abs(x: u16, y: u16) -> [u16; 2] {
-    let cx = x.min(1000) as u32;
-    let cy = y.min(1000) as u32;
-    let hx = ((cx * 32767) / 1000) as u16;
-    let hy = ((cy * 32767) / 1000) as u16;
+    map_to_usb_abs_calibrated(x, y, crate::vision_checks::CalibrationBounds::default())
+}
+
+pub fn map_to_usb_abs_calibrated(
+    x: u16,
+    y: u16,
+    bounds: crate::vision_checks::CalibrationBounds,
+) -> [u16; 2] {
+    let span_x = bounds.right.saturating_sub(bounds.left).max(1) as u32;
+    let span_y = bounds.bottom.saturating_sub(bounds.top).max(1) as u32;
+    let cx = bounds.left as u32 + ((x.min(1000) as u32 * span_x) / 1000);
+    let cy = bounds.top as u32 + ((y.min(1000) as u32 * span_y) / 1000);
+    let hx = ((cx.min(1000) * 32767) / 1000) as u16;
+    let hy = ((cy.min(1000) * 32767) / 1000) as u16;
     [hx, hy]
 }

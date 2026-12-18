@@ -4,6 +4,71 @@ use crate::capture::{MockScenario, SignalStatus};
 
 pub const REACTION_DIFF_THRESHOLD: f64 = 0.008;
 
+#[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
+pub struct CalibrationBounds {
+    pub left: u16,
+    pub top: u16,
+    pub right: u16,
+    pub bottom: u16,
+}
+
+impl Default for CalibrationBounds {
+    fn default() -> Self {
+        Self {
+            left: 0,
+            top: 0,
+            right: 1000,
+            bottom: 1000,
+        }
+    }
+}
+
+/// Detects active video bounds (0..1000) by trimming black letterbox/pillarbox borders.
+pub fn detect_letterbox_bounds(img: &RgbImage) -> CalibrationBounds {
+    let w = 160u32;
+    let h = 90u32;
+    let gray = DynamicImage::ImageRgb8(img.clone())
+        .resize_exact(w, h, FilterType::Nearest)
+        .to_luma8();
+
+    let threshold = 8u8;
+    let mut min_x = w;
+    let mut max_x = 0u32;
+    let mut min_y = h;
+    let mut max_y = 0u32;
+
+    for y in 0..h {
+        for x in 0..w {
+            if gray.get_pixel(x, y)[0] > threshold {
+                min_x = min_x.min(x);
+                max_x = max_x.max(x);
+                min_y = min_y.min(y);
+                max_y = max_y.max(y);
+            }
+        }
+    }
+
+    if min_x >= max_x || min_y >= max_y {
+        return CalibrationBounds::default();
+    }
+
+    let left = ((min_x * 1000) / w) as u16;
+    let right = (((max_x + 1) * 1000) / w).min(1000) as u16;
+    let top = ((min_y * 1000) / h) as u16;
+    let bottom = (((max_y + 1) * 1000) / h).min(1000) as u16;
+
+    if right.saturating_sub(left) < 100 || bottom.saturating_sub(top) < 100 {
+        return CalibrationBounds::default();
+    }
+
+    CalibrationBounds {
+        left,
+        top,
+        right,
+        bottom,
+    }
+}
+
 #[derive(Debug, Clone, Copy)]
 pub struct SignalMetrics {
     pub signal_status: SignalStatus,

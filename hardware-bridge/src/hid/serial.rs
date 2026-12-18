@@ -4,7 +4,8 @@ use std::time::Duration;
 use serde::Serialize;
 use serialport::SerialPortType;
 
-use crate::hid::{map_to_usb_abs, HidActionRequest};
+use crate::hid::{map_to_usb_abs_calibrated, HidActionRequest};
+use crate::vision_checks::CalibrationBounds;
 
 #[derive(Debug, Clone, Serialize)]
 pub struct SerialDeviceInfo {
@@ -66,7 +67,11 @@ pub fn auto_select_serial_port() -> Option<String> {
 ///   M,<hx>,<hy>,<ACTION>,<BUTTON>\n
 ///   K,<KEY_NAME>\n
 ///   T,<TEXT>\n
-pub fn send_serial_hid_blocking(port_override: Option<String>, req: &HidActionRequest) -> Result<String, String> {
+pub fn send_serial_hid_blocking(
+    port_override: Option<String>,
+    req: &HidActionRequest,
+    calibration: CalibrationBounds,
+) -> Result<String, String> {
     let port_name = port_override
         .or_else(auto_select_serial_port)
         .ok_or_else(|| "No ESP32-S3 / Pico USB serial port detected".to_string())?;
@@ -76,7 +81,7 @@ pub fn send_serial_hid_blocking(port_override: Option<String>, req: &HidActionRe
         .open()
         .map_err(|e| format!("Failed to open serial port {port_name}: {e}"))?;
 
-    let line = format_protocol_line(req)?;
+    let line = format_protocol_line(req, calibration)?;
     port.write_all(line.as_bytes())
         .map_err(|e| format!("Serial write failed on {port_name}: {e}"))?;
     port.flush().ok();
@@ -84,13 +89,13 @@ pub fn send_serial_hid_blocking(port_override: Option<String>, req: &HidActionRe
     Ok(port_name)
 }
 
-fn format_protocol_line(req: &HidActionRequest) -> Result<String, String> {
+fn format_protocol_line(req: &HidActionRequest, calibration: CalibrationBounds) -> Result<String, String> {
     let action = req.action.to_lowercase();
     match action.as_str() {
         "click" | "double_click" | "right_click" | "move" => {
             let x = req.x.unwrap_or(500);
             let y = req.y.unwrap_or(500);
-            let [hx, hy] = map_to_usb_abs(x, y);
+            let [hx, hy] = map_to_usb_abs_calibrated(x, y, calibration);
             let act_tag = match action.as_str() {
                 "double_click" => "DBLCLICK",
                 "right_click" => "RCLICK",

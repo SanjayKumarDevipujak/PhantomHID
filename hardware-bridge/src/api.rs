@@ -1,7 +1,9 @@
+use std::convert::Infallible;
 use std::io::Cursor;
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use axum::{
+    body::Body,
     extract::{
         ws::{Message, WebSocket, WebSocketUpgrade},
         State,
@@ -18,17 +20,23 @@ use tokio::time::sleep;
 
 use crate::capture::{
     mock::{render_mock_frame, MOCK_HEIGHT, MOCK_WIDTH},
-    uvc::{auto_select_uvc_index, capture_uvc_frame_blocking, list_uvc_devices, UvcDeviceInfo},
+    uvc::{
+        auto_select_uvc_index, capture_uvc_frame_blocking, list_uvc_devices, release_uvc_camera,
+        UvcDeviceInfo,
+    },
     CaptureMode, MockScenario, SignalStatus,
 };
 use crate::hid::{
-    map_to_usb_abs,
+    map_to_usb_abs_calibrated,
     serial::{auto_select_serial_port, list_serial_ports, send_serial_hid_blocking, SerialDeviceInfo},
     sim::apply_simulated_hid,
     HidActionRequest, HidActionResponse, HidKeyRequest, HidMode, HidMouseRequest,
 };
 use crate::state::AppState;
-use crate::vision_checks::{analyze_signal, compute_frame_diff, REACTION_DIFF_THRESHOLD};
+use crate::vision_checks::{
+    analyze_signal, compute_frame_diff, detect_letterbox_bounds, CalibrationBounds,
+    REACTION_DIFF_THRESHOLD,
+};
 
 pub fn router(state: AppState) -> Router {
     Router::new()
@@ -36,12 +44,14 @@ pub fn router(state: AppState) -> Router {
         .route("/hardware/devices", get(get_hardware_devices))
         .route("/frame", get(get_frame))
         .route("/frame/raw", get(get_frame_raw))
+        .route("/stream/mjpeg", get(stream_mjpeg))
         .route("/ws/frames", get(ws_frames))
         .route("/hid/action", post(post_hid_action))
         .route("/hid/key", post(post_hid_key))
         .route("/hid/mouse", post(post_hid_mouse))
         .route("/diagnostics/probe", post(post_diagnostics_probe))
         .route("/config/mode", post(post_config_mode))
+        .route("/config/calibration", post(post_config_calibration))
         .with_state(state)
 }
 
@@ -55,6 +65,7 @@ struct HealthResponse {
     mock_scenario: MockScenario,
     uvc_device: Option<String>,
     serial_port: Option<String>,
+    calibration: CalibrationBounds,
 }
 
 async fn acquire_frame(state: &AppState) -> (RgbImage, SignalStatus, f64, f64, [u32; 2]) {
@@ -115,6 +126,7 @@ async fn health(State(state): State<AppState>) -> Json<HealthResponse> {
         mock_scenario: guard.mock.scenario,
         uvc_device,
         serial_port,
+        calibration: guard.calibration,
     })
 }
 
@@ -177,6 +189,39 @@ async fn get_frame_raw(State(state): State<AppState>) -> Result<impl IntoRespons
     Ok(([(header::CONTENT_TYPE, "image/jpeg")], jpeg))
 }
 
+async fn stream_mjpeg(State(state): State<AppState>) -> impl IntoResponse {
+    let (tx, rx) = tokio::sync::mpsc::channel::<Result<Vec<u8>, Infallible>>(2);
+    tokio::spawn(async move {
+        loop {
+            let (img, _, _, _, _) = acquire_frame(&state).await;
+            if let Ok(jpeg) = encode_jpeg_quality(&img, 75) {
+                let mut part = format!(
+                    "--frame\r\nContent-Type: image/jpeg\r\nContent-Length: {}\r\n\r\n",
+                    jpeg.len()
+                )
+                .into_bytes();
+                part.extend_from_slice(&jpeg);
+                part.extend_from_slice(b"\r\n");
+                if tx.send(Ok(part)).await.is_err() {
+                    break;
+                }
+            }
+            sleep(Duration::from_millis(33)).await;
+        }
+    });
+
+    let stream = futures_util::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    });
+    (
+        [(
+            header::CONTENT_TYPE,
+            "multipart/x-mixed-replace; boundary=frame",
+        )],
+        Body::from_stream(stream),
+    )
+}
+
 async fn ws_frames(ws: WebSocketUpgrade, State(state): State<AppState>) -> impl IntoResponse {
     ws.on_upgrade(move |socket| handle_ws_frames(socket, state))
 }
@@ -196,20 +241,20 @@ async fn handle_ws_frames(mut socket: WebSocket, state: AppState) {
 async fn execute_hid(state: &AppState, req: HidActionRequest) -> HidActionResponse {
     let (before, _, _, _, _) = acquire_frame(state).await;
 
-    let (hid_mode, serial_override) = {
+    let (hid_mode, serial_override, calibration) = {
         let guard = state.inner.read().await;
-        (guard.hid_mode, guard.serial_port_name.clone())
+        (guard.hid_mode, guard.serial_port_name.clone(), guard.calibration)
     };
 
     let mapped_xy = match (req.x, req.y) {
-        (Some(x), Some(y)) => Some(map_to_usb_abs(x, y)),
+        (Some(x), Some(y)) => Some(map_to_usb_abs_calibrated(x, y, calibration)),
         _ => None,
     };
 
     let mut executed = true;
     if hid_mode == HidMode::Serial {
         let req_clone = req.clone();
-        match tokio::task::spawn_blocking(move || send_serial_hid_blocking(serial_override, &req_clone)).await {
+        match tokio::task::spawn_blocking(move || send_serial_hid_blocking(serial_override, &req_clone, calibration)).await {
             Ok(Ok(used_port)) => {
                 let mut guard = state.inner.write().await;
                 guard.serial_port_name = Some(used_port);
@@ -445,6 +490,9 @@ async fn post_config_mode(
 ) -> Json<ConfigModeResponse> {
     let mut guard = state.inner.write().await;
     if let Some(cm) = req.capture_mode {
+        if cm == CaptureMode::Mock && guard.capture_mode == CaptureMode::Uvc {
+            release_uvc_camera();
+        }
         guard.capture_mode = cm;
     }
     if let Some(hm) = req.hid_mode {
@@ -461,9 +509,45 @@ async fn post_config_mode(
     })
 }
 
+#[derive(Deserialize)]
+struct CalibrationRequest {
+    #[serde(default)]
+    auto_detect: bool,
+    left: Option<u16>,
+    top: Option<u16>,
+    right: Option<u16>,
+    bottom: Option<u16>,
+}
+
+async fn post_config_calibration(
+    State(state): State<AppState>,
+    Json(req): Json<CalibrationRequest>,
+) -> Json<CalibrationBounds> {
+    let bounds = if req.auto_detect {
+        let (img, _, _, _, _) = acquire_frame(&state).await;
+        detect_letterbox_bounds(&img)
+    } else {
+        let guard = state.inner.read().await;
+        CalibrationBounds {
+            left: req.left.unwrap_or(guard.calibration.left).min(999),
+            top: req.top.unwrap_or(guard.calibration.top).min(999),
+            right: req.right.unwrap_or(guard.calibration.right).min(1000),
+            bottom: req.bottom.unwrap_or(guard.calibration.bottom).min(1000),
+        }
+    };
+
+    let mut guard = state.inner.write().await;
+    guard.calibration = bounds;
+    Json(bounds)
+}
+
 fn encode_jpeg(img: &RgbImage) -> Result<Vec<u8>, image::ImageError> {
+    encode_jpeg_quality(img, 85)
+}
+
+fn encode_jpeg_quality(img: &RgbImage, quality: u8) -> Result<Vec<u8>, image::ImageError> {
     let mut buf = Cursor::new(Vec::new());
-    let mut encoder = JpegEncoder::new_with_quality(&mut buf, 85);
+    let mut encoder = JpegEncoder::new_with_quality(&mut buf, quality);
     encoder.encode_image(img)?;
     Ok(buf.into_inner())
 }

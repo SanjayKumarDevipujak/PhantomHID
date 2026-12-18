@@ -54,6 +54,7 @@ pub struct BridgeState {
     pub mock: MockScreenState,
     pub uvc_device_name: Option<String>,
     pub serial_port_name: Option<String>,
+    pub calibration: crate::vision_checks::CalibrationBounds,
 }
 
 impl AppState {
@@ -65,6 +66,7 @@ impl AppState {
                 mock: MockScreenState::default(),
                 uvc_device_name: None,
                 serial_port_name: None,
+                calibration: crate::vision_checks::CalibrationBounds::default(),
             })),
         }
     }
