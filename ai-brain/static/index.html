@@ -1,0 +1,605 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PhantomHID // OOB-CONSOLE</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            obsidian: '#09090B',
+            panel: '#111114',
+            borderline: '#27272A',
+            amber: { 500: '#F59E0B', 400: '#FBBF24', 600: '#D97706' },
+            emerald: { 500: '#10B981' },
+            crimson: { 500: '#EF4444' },
+            cyan: { 500: '#06B6D4' },
+          },
+          fontFamily: {
+            sans: ['Inter', 'system-ui', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          borderRadius: {
+            sm: '2px',
+            DEFAULT: '3px',
+            md: '4px',
+          }
+        }
+      }
+    };
+  </script>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      height: 100%;
+      margin: 0;
+      background: #09090B;
+      color: #E4E4E7;
+      overflow: hidden;
+      font-family: 'Inter', system-ui, sans-serif;
+    }
+    .hazard-stripe {
+      background: repeating-linear-gradient(
+        -45deg,
+        #F59E0B,
+        #F59E0B 10px,
+        #09090B 10px,
+        #09090B 20px
+      );
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: #09090B; }
+    ::-webkit-scrollbar-thumb { background: #27272A; border-radius: 2px; }
+    ::-webkit-scrollbar-thumb:hover { background: #3F3F46; }
+  </style>
+</head>
+<body class="flex flex-col h-screen w-screen bg-obsidian select-none">
+
+  <!-- TOP TELEMETRY BAR (48px) -->
+  <header class="h-12 min-h-[48px] bg-panel border-b border-borderline px-3 flex items-center justify-between gap-2 relative z-30">
+    <!-- Left: Wordmark + Live Connection Pills -->
+    <div class="flex items-center gap-2.5 overflow-x-auto">
+      <div class="flex items-center gap-2 pr-2 border-r border-borderline">
+        <span class="inline-block w-2 h-2 bg-amber-500 rounded-sm"></span>
+        <span class="font-mono text-xs font-bold tracking-wider text-zinc-100">PhantomHID <span class="text-amber-500">//</span> OOB-CONSOLE</span>
+      </div>
+
+      <span id="pill-bridge" class="font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-borderline rounded-sm text-zinc-400">
+        RUST BRIDGE: :9001
+      </span>
+      <span id="pill-signal" class="font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-borderline rounded-sm text-zinc-400">
+        HDMI SIGNAL: --
+      </span>
+      <span id="pill-hid" class="font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-borderline rounded-sm text-cyan-500">
+        HID TARGET: SIM
+      </span>
+
+      <select id="scenario-select" title="Mock Target Scenario"
+        class="font-mono text-[11px] bg-obsidian border border-borderline text-zinc-200 px-2 py-0.5 rounded-sm focus:outline-none focus:border-amber-500">
+        <option value="bios_menu">MOCK: BIOS_MENU</option>
+        <option value="os_desktop">MOCK: OS_DESKTOP</option>
+        <option value="hmi_alive">MOCK: HMI_ALIVE</option>
+        <option value="hmi_frozen_os">MOCK: HMI_FROZEN_OS</option>
+        <option value="no_signal">MOCK: NO_SIGNAL</option>
+        <option value="black_screen">MOCK: BLACK_SCREEN</option>
+      </select>
+    </div>
+
+    <!-- Right: BYOK Model Popover + Mode Toggle + Emergency Stop -->
+    <div class="flex items-center gap-2 shrink-0">
+      <div class="relative">
+        <button id="btn-model-popover"
+          class="font-mono text-[11px] px-2.5 py-1 bg-obsidian border border-borderline hover:border-amber-500 text-zinc-200 rounded-sm transition-colors">
+          [ MODEL &amp; API KEY ]
+        </button>
+
+        <!-- Compact BYOK Settings Popover -->
+        <div id="model-popover" class="hidden absolute right-0 top-9 w-80 bg-panel border border-amber-500/70 rounded-sm p-3 shadow-2xl z-50">
+          <div class="flex items-center justify-between border-b border-borderline pb-2 mb-2.5">
+            <span class="font-mono text-[11px] font-semibold text-amber-500 tracking-wider">BYOK PROVIDER CONFIG</span>
+            <button id="btn-close-popover" class="font-mono text-xs text-zinc-400 hover:text-zinc-100">[X]</button>
+          </div>
+
+          <div class="space-y-2.5">
+            <div>
+              <label class="block font-mono text-[10px] text-zinc-400 mb-1">AI PROVIDER</label>
+              <select id="byok-provider"
+                class="w-full font-mono text-xs bg-obsidian border border-borderline text-zinc-100 px-2 py-1.5 rounded-sm focus:outline-none focus:border-amber-500">
+                <option value="gemini">Google Gemini (gemini-2.5-flash)</option>
+                <option value="anthropic">Anthropic Claude (claude-sonnet-4)</option>
+                <option value="openai">OpenAI (gpt-4o-mini)</option>
+                <option value="ollama">Local Offline Ollama (qwen2.5-vl)</option>
+              </select>
+            </div>
+
+            <div>
+              <label class="block font-mono text-[10px] text-zinc-400 mb-1">MODEL IDENTIFIER</label>
+              <input id="byok-model" type="text"
+                class="w-full font-mono text-xs bg-obsidian border border-borderline text-zinc-100 px-2 py-1.5 rounded-sm focus:outline-none focus:border-amber-500"
+                placeholder="gemini/gemini-2.5-flash" />
+            </div>
+
+            <div id="byok-key-wrap">
+              <label class="block font-mono text-[10px] text-zinc-400 mb-1">API KEY (LOCALSTORAGE ONLY)</label>
+              <input id="byok-apikey" type="password"
+                class="w-full font-mono text-xs bg-obsidian border border-borderline text-zinc-100 px-2 py-1.5 rounded-sm focus:outline-none focus:border-amber-500"
+                placeholder="Paste provider API key..." />
+            </div>
+
+            <div id="byok-baseurl-wrap" class="hidden">
+              <label class="block font-mono text-[10px] text-zinc-400 mb-1">OLLAMA BASE URL</label>
+              <input id="byok-baseurl" type="text"
+                class="w-full font-mono text-xs bg-obsidian border border-borderline text-zinc-100 px-2 py-1.5 rounded-sm focus:outline-none focus:border-amber-500"
+                value="http://localhost:11434" />
+            </div>
+
+            <div class="flex items-center justify-between gap-2 pt-1">
+              <button id="btn-test-conn"
+                class="font-mono text-[11px] px-2.5 py-1 bg-amber-500 text-obsidian font-semibold rounded-sm hover:bg-amber-400">
+                [ TEST CONNECTION ]
+              </button>
+              <span id="byok-test-status" class="font-mono text-[10px] text-zinc-400 truncate">IDLE</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Segmented Mode Toggle -->
+      <div class="flex bg-obsidian border border-borderline rounded-sm p-0.5 font-mono text-[11px]">
+        <button id="mode-sim" class="px-2 py-0.5 bg-amber-500 text-obsidian font-semibold rounded-sm">[ SIMULATION ]</button>
+        <button id="mode-live" class="px-2 py-0.5 text-zinc-400 hover:text-zinc-200 rounded-sm">[ LIVE HARDWARE ]</button>
+      </div>
+
+      <!-- Emergency Stop -->
+      <button id="btn-estop"
+        class="font-mono text-[11px] font-bold px-2.5 py-1 bg-crimson-500 text-white border border-red-400 rounded-sm hover:bg-red-600 tracking-wide">
+        [ EMERGENCY STOP ]
+      </button>
+    </div>
+  </header>
+
+  <!-- MAIN SPLIT GRID (70% Left / 30% Right) -->
+  <main class="flex-1 min-h-0 grid grid-cols-10 bg-obsidian">
+
+    <!-- LEFT PANEL (70% -> col-span-7): Live Target Viewport -->
+    <section class="col-span-7 flex flex-col min-h-0 border-r border-borderline p-3 gap-2.5">
+      <!-- 16:9 Monitor Frame -->
+      <div class="flex-1 min-h-0 flex items-center justify-center bg-black border border-borderline rounded-sm relative overflow-hidden">
+        <div id="viewport-box" class="relative w-full h-full max-h-full aspect-video flex items-center justify-center cursor-crosshair">
+          <img id="target-frame" alt="Target HDMI Stream" class="w-full h-full object-contain select-none" />
+
+          <!-- Corner Crosshair Ticks -->
+          <div class="pointer-events-none absolute top-2 left-2 w-4 h-4 border-t-2 border-l-2 border-amber-500/70"></div>
+          <div class="pointer-events-none absolute top-2 right-2 w-4 h-4 border-t-2 border-r-2 border-amber-500/70"></div>
+          <div class="pointer-events-none absolute bottom-2 left-2 w-4 h-4 border-b-2 border-l-2 border-amber-500/70"></div>
+          <div class="pointer-events-none absolute bottom-2 right-2 w-4 h-4 border-b-2 border-r-2 border-amber-500/70"></div>
+
+          <!-- Live Coordinate Readout Overlay -->
+          <div id="cursor-readout"
+            class="pointer-events-none absolute top-2.5 left-8 font-mono text-[11px] px-2 py-0.5 bg-obsidian/90 border border-borderline text-amber-500 rounded-sm">
+            CURSOR: X=0000, Y=0000
+          </div>
+          <div id="agent-state-badge"
+            class="pointer-events-none absolute top-2.5 right-8 font-mono text-[11px] px-2 py-0.5 bg-obsidian/90 border border-borderline text-zinc-300 rounded-sm">
+            AGENT: IDLE
+          </div>
+        </div>
+      </div>
+
+      <!-- Bottom Video Action Strip -->
+      <div class="h-10 min-h-[40px] bg-panel border border-borderline rounded-sm px-2.5 flex items-center justify-between gap-2">
+        <div class="flex items-center gap-1.5 overflow-x-auto">
+          <span class="font-mono text-[10px] text-zinc-500 mr-1">HID_INJECT:</span>
+          <button data-key="ESC" class="hid-key-btn font-mono text-[11px] px-2 py-1 bg-obsidian border border-borderline hover:border-cyan-500 text-zinc-200 rounded-sm">[ESC]</button>
+          <button data-key="F2" class="hid-key-btn font-mono text-[11px] px-2 py-1 bg-obsidian border border-borderline hover:border-cyan-500 text-zinc-200 rounded-sm">[F2]</button>
+          <button data-key="F10" class="hid-key-btn font-mono text-[11px] px-2 py-1 bg-obsidian border border-borderline hover:border-cyan-500 text-zinc-200 rounded-sm">[F10]</button>
+          <button data-key="F12" class="hid-key-btn font-mono text-[11px] px-2 py-1 bg-obsidian border border-borderline hover:border-cyan-500 text-zinc-200 rounded-sm">[F12]</button>
+          <button data-key="DEL" class="hid-key-btn font-mono text-[11px] px-2 py-1 bg-obsidian border border-borderline hover:border-cyan-500 text-zinc-200 rounded-sm">[DEL]</button>
+          <button data-key="CTRL+ALT+DEL" class="hid-key-btn font-mono text-[11px] px-2 py-1 bg-obsidian border border-borderline hover:border-crimson-500 text-zinc-200 rounded-sm">[CTRL+ALT+DEL]</button>
+          <button data-key="ENTER" class="hid-key-btn font-mono text-[11px] px-2 py-1 bg-obsidian border border-borderline hover:border-cyan-500 text-zinc-200 rounded-sm">[ENTER]</button>
+        </div>
+
+        <button id="btn-run-probe"
+          class="font-mono text-[11px] font-semibold px-3 py-1 bg-obsidian border border-amber-500 text-amber-500 hover:bg-amber-500 hover:text-obsidian rounded-sm shrink-0 transition-colors">
+          [ RUN TOUCH/HID PROBE ]
+        </button>
+      </div>
+    </section>
+
+    <!-- RIGHT PANEL (30% -> col-span-3): Agent Control & Diagnostic Stream -->
+    <aside class="col-span-3 flex flex-col min-h-0 bg-panel p-3 gap-3">
+
+      <!-- Top: Goal Execution -->
+      <div class="border border-borderline bg-obsidian rounded-sm p-2.5 flex flex-col gap-2">
+        <div class="flex items-center justify-between">
+          <span class="font-mono text-[10px] font-semibold text-zinc-400 tracking-wider">AUTONOMOUS OBJECTIVE</span>
+          <span id="active-model-pill" class="font-mono text-[10px] text-amber-500">gemini/gemini-2.5-flash</span>
+        </div>
+        <div class="flex items-center bg-panel border border-borderline rounded-sm px-2 focus-within:border-amber-500">
+          <span class="font-mono text-xs text-amber-500 mr-1.5">&gt;</span>
+          <input id="goal-input" type="text"
+            class="w-full bg-transparent font-mono text-xs text-zinc-100 py-1.5 focus:outline-none"
+            placeholder="Enter BIOS/OS objective..." />
+        </div>
+        <div class="grid grid-cols-2 gap-2">
+          <button id="btn-execute"
+            class="font-mono text-[11px] font-semibold py-1.5 bg-amber-500 text-obsidian hover:bg-amber-400 rounded-sm">
+            [ EXECUTE ]
+          </button>
+          <button id="btn-pause"
+            class="font-mono text-[11px] font-semibold py-1.5 bg-panel border border-borderline text-zinc-300 hover:border-amber-500 rounded-sm">
+            [ PAUSE ]
+          </button>
+        </div>
+      </div>
+
+      <!-- Middle: Fault Isolation Matrix -->
+      <div class="border border-borderline bg-obsidian rounded-sm p-2.5">
+        <div class="flex items-center justify-between mb-2">
+          <span class="font-mono text-[10px] font-semibold text-zinc-400 tracking-wider">FAULT ISOLATION MATRIX</span>
+          <span id="diag-verdict-tag" class="font-mono text-[10px] text-zinc-500">STANDBY</span>
+        </div>
+        <table class="w-full font-mono text-[11px] border-collapse">
+          <tbody>
+            <tr class="border-t border-borderline">
+              <td class="py-1.5 text-zinc-400">VIDEO_SYNC</td>
+              <td id="matrix-video" class="py-1.5 text-right text-zinc-300">Checking...</td>
+            </tr>
+            <tr class="border-t border-borderline">
+              <td class="py-1.5 text-zinc-400">OS_HEARTBEAT</td>
+              <td id="matrix-os" class="py-1.5 text-right text-zinc-500">Unprobed</td>
+            </tr>
+            <tr class="border-t border-borderline">
+              <td class="py-1.5 text-zinc-400">INPUT_DIGITIZER</td>
+              <td id="matrix-input" class="py-1.5 text-right text-zinc-500">Unverified</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+
+      <!-- Bottom: Live Execution Log -->
+      <div class="flex-1 min-h-0 border border-borderline bg-obsidian rounded-sm flex flex-col">
+        <div class="px-2.5 py-1.5 border-b border-borderline flex items-center justify-between">
+          <span class="font-mono text-[10px] font-semibold text-zinc-400 tracking-wider">LIVE EXECUTION LOG</span>
+          <span id="log-count" class="font-mono text-[10px] text-zinc-500">0 EVENTS</span>
+        </div>
+        <div id="log-stream" class="flex-1 min-h-0 overflow-y-auto p-2 font-mono text-[11px] leading-relaxed space-y-1">
+          <div class="text-zinc-500">[INIT] Waiting for telemetry...</div>
+        </div>
+      </div>
+
+    </aside>
+  </main>
+
+  <!-- SAFETY INTERLOCK MODAL (Hidden until triggered) -->
+  <div id="safety-modal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-lg bg-panel border-2 border-amber-500 rounded-sm overflow-hidden shadow-2xl">
+      <div class="h-3 hazard-stripe"></div>
+      <div class="p-4 space-y-3">
+        <div class="flex items-center justify-between">
+          <span class="font-mono text-xs font-bold text-amber-500 tracking-wider">SAFETY INTERLOCK // CONFIRMATION REQUIRED</span>
+          <span class="font-mono text-[10px] px-1.5 py-0.5 bg-crimson-500/20 border border-crimson-500 text-crimson-500 rounded-sm">DESTRUCTIVE GUARDRAIL</span>
+        </div>
+
+        <p id="safety-reason" class="text-xs text-zinc-200 leading-relaxed"></p>
+
+        <div class="bg-obsidian border border-borderline rounded-sm p-2.5 font-mono text-xs text-cyan-500" id="safety-payload"></div>
+
+        <div class="flex items-center justify-end gap-2 pt-2">
+          <button id="btn-safety-abort"
+            class="font-mono text-xs font-semibold px-3 py-1.5 bg-obsidian border border-crimson-500 text-crimson-500 hover:bg-crimson-500 hover:text-white rounded-sm">
+            [ ABORT ]
+          </button>
+          <button id="btn-safety-auth"
+            class="font-mono text-xs font-semibold px-3 py-1.5 bg-amber-500 text-obsidian hover:bg-amber-400 rounded-sm">
+            [ AUTHORIZE ACTION ]
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const PROVIDER_DEFAULTS = {
+      gemini: { model: 'gemini/gemini-2.5-flash', needsKey: true },
+      anthropic: { model: 'claude-sonnet-4-20250514', needsKey: true },
+      openai: { model: 'gpt-4o-mini', needsKey: true },
+      ollama: { model: 'ollama/qwen2.5-vl', needsKey: false },
+    };
+
+    const el = (id) => document.getElementById(id);
+
+    // Load BYOK config from localStorage
+    function loadByok() {
+      const saved = JSON.parse(localStorage.getItem('phantomhid_byok') || '{}');
+      const provider = saved.provider || 'gemini';
+      el('byok-provider').value = provider;
+      el('byok-model').value = saved.model || PROVIDER_DEFAULTS[provider].model;
+      el('byok-apikey').value = saved.api_key || '';
+      el('byok-baseurl').value = saved.base_url || 'http://localhost:11434';
+      syncByokFields();
+    }
+
+    function saveByok() {
+      const cfg = {
+        provider: el('byok-provider').value,
+        model: el('byok-model').value.trim(),
+        api_key: el('byok-apikey').value,
+        base_url: el('byok-baseurl').value.trim(),
+      };
+      localStorage.setItem('phantomhid_byok', JSON.stringify(cfg));
+      el('active-model-pill').textContent = cfg.model || PROVIDER_DEFAULTS[cfg.provider].model;
+      return cfg;
+    }
+
+    function syncByokFields() {
+      const prov = el('byok-provider').value;
+      const isOllama = prov === 'ollama';
+      el('byok-key-wrap').classList.toggle('hidden', isOllama);
+      el('byok-baseurl-wrap').classList.toggle('hidden', !isOllama);
+      el('active-model-pill').textContent = el('byok-model').value || PROVIDER_DEFAULTS[prov].model;
+    }
+
+    el('byok-provider').addEventListener('change', () => {
+      const prov = el('byok-provider').value;
+      el('byok-model').value = PROVIDER_DEFAULTS[prov].model;
+      syncByokFields();
+      saveByok();
+    });
+    ['byok-model', 'byok-apikey', 'byok-baseurl'].forEach((id) => {
+      el(id).addEventListener('input', saveByok);
+    });
+
+    el('btn-model-popover').addEventListener('click', () => {
+      el('model-popover').classList.toggle('hidden');
+    });
+    el('btn-close-popover').addEventListener('click', () => {
+      el('model-popover').classList.add('hidden');
+    });
+
+    el('btn-test-conn').addEventListener('click', async () => {
+      const cfg = saveByok();
+      el('byok-test-status').textContent = 'TESTING...';
+      el('byok-test-status').className = 'font-mono text-[10px] text-amber-500 truncate';
+      try {
+        const res = await fetch('/api/model/test', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(cfg),
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || 'Failed');
+        el('byok-test-status').textContent = `OK: ${data.reply}`;
+        el('byok-test-status').className = 'font-mono text-[10px] text-emerald-500 truncate';
+      } catch (err) {
+        el('byok-test-status').textContent = `ERR: ${err.message}`;
+        el('byok-test-status').className = 'font-mono text-[10px] text-crimson-500 truncate';
+      }
+    });
+
+    // Live frame refresh
+    function refreshFrame() {
+      const img = el('target-frame');
+      img.src = `/api/frame/raw?t=${Date.now()}`;
+    }
+    setInterval(refreshFrame, 350);
+    refreshFrame();
+
+    // Viewport mouse tracking & absolute click injection
+    const viewport = el('viewport-box');
+    viewport.addEventListener('mousemove', (e) => {
+      const rect = viewport.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1000, Math.round(((e.clientX - rect.left) / rect.width) * 1000)));
+      const ny = Math.max(0, Math.min(1000, Math.round(((e.clientY - rect.top) / rect.height) * 1000)));
+      el('cursor-readout').textContent = `CURSOR: X=${String(nx).padStart(4, '0')}, Y=${String(ny).padStart(4, '0')}`;
+    });
+
+    viewport.addEventListener('click', async (e) => {
+      const rect = viewport.getBoundingClientRect();
+      const nx = Math.max(0, Math.min(1000, Math.round(((e.clientX - rect.left) / rect.width) * 1000)));
+      const ny = Math.max(0, Math.min(1000, Math.round(((e.clientY - rect.top) / rect.height) * 1000)));
+      await fetch('/api/hardware/hid', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ action: 'click', x: nx, y: ny }),
+      });
+      refreshFrame();
+    });
+
+    // Quick-inject physical keys
+    document.querySelectorAll('.hid-key-btn').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const key = btn.dataset.key;
+        await fetch('/api/hardware/hid', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ action: 'key_press', key }),
+        });
+        refreshFrame();
+      });
+    });
+
+    // Scenario & Mode toggles
+    el('scenario-select').addEventListener('change', async (e) => {
+      await fetch('/api/hardware/mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ mock_scenario: e.target.value }),
+      });
+      refreshFrame();
+    });
+
+    async function setHardwareMode(isLive) {
+      el('mode-sim').className = isLive
+        ? 'px-2 py-0.5 text-zinc-400 hover:text-zinc-200 rounded-sm'
+        : 'px-2 py-0.5 bg-amber-500 text-obsidian font-semibold rounded-sm';
+      el('mode-live').className = isLive
+        ? 'px-2 py-0.5 bg-amber-500 text-obsidian font-semibold rounded-sm'
+        : 'px-2 py-0.5 text-zinc-400 hover:text-zinc-200 rounded-sm';
+      await fetch('/api/hardware/mode', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          capture_mode: isLive ? 'uvc' : 'mock',
+          hid_mode: isLive ? 'serial' : 'simulation',
+        }),
+      });
+    }
+    el('mode-sim').addEventListener('click', () => setHardwareMode(false));
+    el('mode-live').addEventListener('click', () => setHardwareMode(true));
+
+    // Goal controls
+    el('btn-execute').addEventListener('click', async () => {
+      const goal = el('goal-input').value.trim();
+      if (!goal) return;
+      const cfg = saveByok();
+      await fetch('/api/goal/start', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ goal, max_steps: 15, ...cfg }),
+      });
+    });
+
+    el('btn-pause').addEventListener('click', async () => {
+      await fetch('/api/goal/pause', { method: 'POST' });
+    });
+
+    el('btn-estop').addEventListener('click', async () => {
+      await fetch('/api/goal/stop', { method: 'POST' });
+    });
+
+    // Diagnostic probe
+    el('btn-run-probe').addEventListener('click', async () => {
+      el('diag-verdict-tag').textContent = 'PROBING...';
+      el('diag-verdict-tag').className = 'font-mono text-[10px] text-amber-500';
+      await fetch('/api/diagnostics/run', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ probe_x: 500, probe_y: 500, include_keyboard_probe: true }),
+      });
+    });
+
+    // Safety Interlock Modal
+    el('btn-safety-auth').addEventListener('click', async () => {
+      await fetch('/api/safety/decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved: true, reason: 'Operator authorized via Interlock Modal' }),
+      });
+    });
+    el('btn-safety-abort').addEventListener('click', async () => {
+      await fetch('/api/safety/decision', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ approved: false, reason: 'Operator aborted via Interlock Modal' }),
+      });
+    });
+
+    // Status polling
+    async function pollStatus() {
+      try {
+        const res = await fetch('/api/status');
+        const st = await res.json();
+
+        // Bridge pill
+        el('pill-bridge').textContent = st.bridge_connected ? 'RUST BRIDGE: :9001 [OK]' : 'RUST BRIDGE: OFFLINE';
+        el('pill-bridge').className = st.bridge_connected
+          ? 'font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-emerald-500/50 rounded-sm text-emerald-500'
+          : 'font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-crimson-500 rounded-sm text-crimson-500';
+
+        // Signal pill
+        const resStr = st.resolution ? `${st.resolution[0]}x${st.resolution[1]}@60` : '--';
+        const uvcTag = st.capture_mode === 'uvc' && st.uvc_device ? ` [${st.uvc_device}]` : '';
+        el('pill-signal').textContent = `HDMI: ${resStr}${uvcTag} (${st.signal_status.toUpperCase()})`;
+        el('pill-signal').className = st.signal_status === 'active'
+          ? 'font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-emerald-500/50 rounded-sm text-emerald-500'
+          : 'font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-crimson-500 rounded-sm text-crimson-500';
+
+        const serTag = st.serial_port ? ` (${st.serial_port})` : '';
+        el('pill-hid').textContent = `HID TARGET: ${String(st.hid_mode).toUpperCase()}${serTag}`;
+        el('agent-state-badge').textContent = `AGENT: ${String(st.agent_state).toUpperCase()} (${st.step_count})`;
+
+        if (st.mock_scenario && el('scenario-select').value !== st.mock_scenario) {
+          el('scenario-select').value = st.mock_scenario;
+        }
+
+        // Fault Isolation Matrix
+        if (st.signal_status === 'active') {
+          el('matrix-video').textContent = 'Signal Present';
+          el('matrix-video').className = 'py-1.5 text-right text-emerald-500';
+        } else if (st.signal_status === 'black_screen') {
+          el('matrix-video').textContent = 'Black Frame';
+          el('matrix-video').className = 'py-1.5 text-right text-crimson-500';
+        } else {
+          el('matrix-video').textContent = 'No Signal';
+          el('matrix-video').className = 'py-1.5 text-right text-crimson-500';
+        }
+
+        if (st.last_diagnostic) {
+          const d = st.last_diagnostic;
+          el('diag-verdict-tag').textContent = d.verdict.toUpperCase();
+          const healthy = d.mouse_probe_reacted || d.keyboard_probe_reacted;
+          el('diag-verdict-tag').className = healthy
+            ? 'font-mono text-[10px] text-amber-500'
+            : 'font-mono text-[10px] text-crimson-500';
+
+          el('matrix-os').textContent = d.mouse_probe_reacted || d.keyboard_probe_reacted
+            ? `Frame Delta Active (${d.mouse_diff_score})`
+            : 'Frozen (0.0000)';
+          el('matrix-os').className = d.mouse_probe_reacted || d.keyboard_probe_reacted
+            ? 'py-1.5 text-right text-emerald-500'
+            : 'py-1.5 text-right text-crimson-500';
+
+          el('matrix-input').textContent = d.mouse_probe_reacted ? 'HID Probe Verified' : 'No HID Reaction';
+          el('matrix-input').className = d.mouse_probe_reacted
+            ? 'py-1.5 text-right text-cyan-500'
+            : 'py-1.5 text-right text-crimson-500';
+        }
+
+        // Safety Interlock Modal
+        if (st.agent_state === 'awaiting_confirmation' && st.pending_action) {
+          el('safety-modal').classList.remove('hidden');
+          el('safety-reason').textContent = st.pending_action.reason || 'Destructive action requires authorization.';
+          el('safety-payload').textContent = JSON.stringify({
+            action: st.pending_action.action,
+            x: st.pending_action.x,
+            y: st.pending_action.y,
+            key: st.pending_action.key,
+            text: st.pending_action.text,
+          });
+        } else {
+          el('safety-modal').classList.add('hidden');
+        }
+
+        // Live Execution Log
+        const logs = st.logs || [];
+        el('log-count').textContent = `${logs.length} EVENTS`;
+        const logBox = el('log-stream');
+        logBox.innerHTML = logs.map((entry) => {
+          let color = 'text-zinc-300';
+          if (entry.tag === 'VISION') color = 'text-emerald-500';
+          else if (entry.tag === 'THOUGHT') color = 'text-amber-400';
+          else if (entry.tag === 'HID_TX') color = 'text-cyan-500';
+          else if (entry.tag === 'SAFETY' || entry.tag === 'FAULT' || entry.tag === 'ERROR') color = 'text-crimson-500';
+          return `<div><span class="text-zinc-500">${entry.ts}</span> <span class="${color} font-semibold">[${entry.tag}]</span> <span class="text-zinc-200">${escapeHtml(entry.message)}</span></div>`;
+        }).join('');
+        logBox.scrollTop = logBox.scrollHeight;
+      } catch (_) {}
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    loadByok();
+    setInterval(pollStatus, 700);
+    pollStatus();
+  </script>
+</body>
+</html>

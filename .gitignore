@@ -1,0 +1,25 @@
+# Rust
+hardware-bridge/target/
+hardware-bridge/Cargo.lock
+
+# Python
+ai-brain/.venv/
+ai-brain/**/__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Secrets & Environment
+.env
+ai-brain/.env
+*.pem
+*.key
+
+# Embedded / PlatformIO
+firmware/**/.pio/
+
+# OS & IDEs
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

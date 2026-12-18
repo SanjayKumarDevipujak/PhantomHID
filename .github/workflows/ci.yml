@@ -1,0 +1,37 @@
+name: PhantomHID CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  rust-bridge:
+    name: Rust hardware-bridge
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install Linux UVC/Serial headers
+        run: sudo apt-get update && sudo apt-get install -y libudev-dev libv4l-dev pkg-config clang
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Cargo check
+        working-directory: hardware-bridge
+        run: cargo check --all-targets
+
+  python-brain:
+    name: Python ai-brain & MCP
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install dependencies
+        working-directory: ai-brain
+        run: pip install -r requirements.txt
+      - name: Syntax & import check
+        working-directory: ai-brain
+        run: |
+          python -m py_compile mcp_server.py core/agent.py core/safety.py core/diagnostics.py app/config.py app/bridge_client.py app/loop.py app/main.py
+          python -c "import litellm, mcp, fastapi, core.agent, mcp_server; print('CI_IMPORTS_OK')"
