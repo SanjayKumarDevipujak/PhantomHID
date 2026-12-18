@@ -20,12 +20,12 @@
 - [x] Implement `capture/uvc.rs` (HDMI-to-USB UVC auto-detection & capture via `nokhwa`)
 - [x] Implement `hid/serial.rs` (serial port auto-detection & protocol framing to ESP32-S3 / Raspberry Pi Pico)
 - [x] Create `firmware/esp32s3_pico_hid/` USB composite Keyboard + True Absolute Mouse (`0..32767`) firmware (`phantomhid_firmware.ino`, `platformio.ini`, `README.md`)
-- [ ] Add screen aspect-ratio / letterbox calibration for accurate `(x, y)` mapping
+- [x] Add screen aspect-ratio / letterbox calibration for accurate `(x, y)` mapping (`POST /config/calibration`)
 - [ ] Verify real hardware capture + HID injection on a physical target machine
 
 ## Phase 3: Hardware vs. Software Diagnostic Probes (Advanced)
-- [ ] Multi-probe diagnostic suite (mouse click probe, keyboard hotkey probe, cursor/focus delta tracking)
-- [ ] Automated diagnostic report export (JSON/Markdown with before/after frame snapshots)
+- [x] Multi-probe diagnostic suite (mouse click probe, keyboard hotkey probe, cursor/focus delta tracking)
+- [x] Automated diagnostic report export (`GET /api/diagnostics/export` JSON/Markdown with snapshot)
 - [ ] Watchdog / bootloop detection across consecutive frames
 
 ## Phase 4: Industrial IoT & OT Drivers

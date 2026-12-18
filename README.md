@@ -112,10 +112,13 @@ Expose your target machine's HDMI screen and USB HID directly to any MCP-compati
 
 ---
 
-## Live Hardware Setup (~$15–$25 BOM)
-1. **HDMI-to-USB Capture Dongle** (e.g., MS2109 / MS2130 UVC dongle) connected from Target HDMI Out -> PhantomHID Host USB.
-2. **ESP32-S3 DevKit** or **Raspberry Pi Pico** flashed with [`firmware/esp32s3_pico_hid/`](firmware/esp32s3_pico_hid/README.md) connected between PhantomHID Host Serial and Target USB.
-3. Toggle **`[ LIVE HARDWARE ]`** in the top telemetry bar—`hardware-bridge` auto-detects both devices.
+## Live Hardware Setup (~$15–$25 BOM, Off-the-Shelf)
+No pre-flashed hardware is required—use any standard **HDMI-to-USB dongle** and an off-the-shelf **ESP32-S3** or **Raspberry Pi Pico**:
+
+1. **Flash your microcontroller (once):** Follow the 2-minute **Arduino IDE / PlatformIO** guide in [`firmware/esp32s3_pico_hid/README.md`](firmware/esp32s3_pico_hid/README.md).
+2. **Plug in the HDMI Capture Card:** Target HDMI Out → HDMI-to-USB UVC dongle → PhantomHID Host Laptop.
+3. **Plug in the Microcontroller:** PhantomHID Host Laptop (UART/COM) → ESP32-S3 (`USB-OTG`) or Pico → Target PC / HMI USB port.
+4. **Go Live:** Click **`[ LIVE HARDWARE ]`** in the top telemetry bar—`hardware-bridge` auto-detects both devices.
 
 ---
 

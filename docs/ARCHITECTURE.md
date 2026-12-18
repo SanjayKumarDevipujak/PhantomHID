@@ -181,6 +181,9 @@ Runs a hardware vs. software diagnostic probe on the Rust bridge (checks `signal
 #### `POST /config/mode`
 Switches capture/HID modes or mock simulation scenario at runtime (`bios_menu`, `os_desktop`, `hmi_alive`, `hmi_frozen_os`, `no_signal`, `black_screen`).
 
+#### `POST /config/calibration`
+Auto-detects (`{"auto_detect": true}`) or sets active-video letterbox/pillarbox bounds (`left`, `top`, `right`, `bottom` in `0..1000`) for calibrated USB Absolute HID mapping.
+
 ---
 
 ### B. AI Brain & Web Dashboard (`ai-brain` on `http://127.0.0.1:8000`)
@@ -202,6 +205,9 @@ Tests connectivity to the selected BYOK provider (`gemini`, `anthropic`, `openai
 
 #### `POST /api/diagnostics/run`
 Triggers `POST /diagnostics/probe` on `hardware-bridge` and updates the Fault Isolation Matrix.
+
+#### `GET /api/diagnostics/export`
+Downloads a timestamped diagnostic incident report (`?format=markdown` or `json`) with the Fault Isolation verdict, logs, and target screen snapshot.
 
 #### `POST /api/hardware/mode`
 Forwards mode/scenario changes to `hardware-bridge` (`POST /config/mode`).
