@@ -67,9 +67,9 @@ class AgentController:
                 pass
         self._task = None
         self.pending_action = None
-        if self.agent_state in ("running", "awaiting_confirmation", "paused"):
+        if self.agent_state in ("running", "awaiting_confirmation", "paused", "diagnosing"):
             self.agent_state = "stopped"
-            self.add_log("SYSTEM", "Execution halted by operator.")
+        self.add_log("SAFETY", "E-STOP engaged: all autonomous execution halted.")
 
     def toggle_pause(self) -> str:
         if self.agent_state == "running":

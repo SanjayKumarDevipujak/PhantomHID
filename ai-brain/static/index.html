@@ -64,24 +64,24 @@
   <!-- TOP TELEMETRY BAR (48px) -->
   <header class="h-12 min-h-[48px] bg-panel border-b border-borderline px-3 flex items-center justify-between gap-2 relative z-30">
     <!-- Left: Wordmark + Live Connection Pills -->
-    <div class="flex items-center gap-2.5 overflow-x-auto">
-      <div class="flex items-center gap-2 pr-2 border-r border-borderline">
-        <span class="inline-block w-2 h-2 bg-amber-500 rounded-sm"></span>
-        <span class="font-mono text-xs font-bold tracking-wider text-zinc-100">PhantomHID <span class="text-amber-500">//</span> OOB-CONSOLE</span>
+    <div class="flex items-center gap-2 min-w-0 overflow-x-auto">
+      <div class="flex items-center gap-1.5 pr-2 border-r border-borderline shrink-0 whitespace-nowrap">
+        <span class="inline-block w-2 h-2 bg-amber-500 rounded-sm shrink-0"></span>
+        <span class="font-mono text-xs font-bold tracking-wider text-zinc-100">PhantomHID <span class="text-amber-500">//</span> OOB</span>
       </div>
 
-      <span id="pill-bridge" class="font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-borderline rounded-sm text-zinc-400">
-        RUST BRIDGE: :9001
+      <span id="pill-bridge" class="font-mono text-[10px] px-2 py-0.5 bg-obsidian border border-borderline rounded-sm text-zinc-400 whitespace-nowrap shrink-0">
+        BRIDGE :9001
       </span>
-      <span id="pill-signal" class="font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-borderline rounded-sm text-zinc-400">
-        HDMI SIGNAL: --
+      <span id="pill-signal" class="font-mono text-[10px] px-2 py-0.5 bg-obsidian border border-borderline rounded-sm text-zinc-400 whitespace-nowrap shrink-0">
+        HDMI: --
       </span>
-      <span id="pill-hid" class="font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-borderline rounded-sm text-cyan-500">
-        HID TARGET: SIM
+      <span id="pill-hid" class="font-mono text-[10px] px-2 py-0.5 bg-obsidian border border-borderline rounded-sm text-cyan-500 whitespace-nowrap shrink-0">
+        HID: SIM
       </span>
 
       <select id="scenario-select" title="Mock Target Scenario"
-        class="font-mono text-[11px] bg-obsidian border border-borderline text-zinc-200 px-2 py-0.5 rounded-sm focus:outline-none focus:border-amber-500">
+        class="font-mono text-[10px] bg-obsidian border border-borderline text-zinc-200 px-2 py-0.5 rounded-sm focus:outline-none focus:border-amber-500 whitespace-nowrap shrink-0">
         <option value="bios_menu">MOCK: BIOS_MENU</option>
         <option value="os_desktop">MOCK: OS_DESKTOP</option>
         <option value="hmi_alive">MOCK: HMI_ALIVE</option>
@@ -91,12 +91,16 @@
       </select>
     </div>
 
-    <!-- Right: BYOK Model Popover + Mode Toggle + Emergency Stop -->
-    <div class="flex items-center gap-2 shrink-0">
+    <!-- Right: BYOK Model Popover + Hardware Setup + Mode Toggle + Emergency Stop -->
+    <div class="flex items-center gap-1.5 shrink-0 whitespace-nowrap">
+      <button id="btn-hw-setup"
+        class="font-mono text-[10px] px-2 py-1 bg-obsidian border border-borderline hover:border-cyan-500 text-cyan-500 rounded-sm transition-colors whitespace-nowrap">
+        [ HARDWARE ]
+      </button>
       <div class="relative">
         <button id="btn-model-popover"
-          class="font-mono text-[11px] px-2.5 py-1 bg-obsidian border border-borderline hover:border-amber-500 text-zinc-200 rounded-sm transition-colors">
-          [ MODEL &amp; API KEY ]
+          class="font-mono text-[10px] px-2 py-1 bg-obsidian border border-borderline hover:border-amber-500 text-zinc-200 rounded-sm transition-colors whitespace-nowrap">
+          [ MODEL / KEY ]
         </button>
 
         <!-- Compact BYOK Settings Popover -->
@@ -151,15 +155,15 @@
       </div>
 
       <!-- Segmented Mode Toggle -->
-      <div class="flex bg-obsidian border border-borderline rounded-sm p-0.5 font-mono text-[11px]">
-        <button id="mode-sim" class="px-2 py-0.5 bg-amber-500 text-obsidian font-semibold rounded-sm">[ SIMULATION ]</button>
-        <button id="mode-live" class="px-2 py-0.5 text-zinc-400 hover:text-zinc-200 rounded-sm">[ LIVE HARDWARE ]</button>
+      <div class="flex bg-obsidian border border-borderline rounded-sm p-0.5 font-mono text-[10px] whitespace-nowrap">
+        <button id="mode-sim" class="px-2 py-0.5 bg-amber-500 text-obsidian font-semibold rounded-sm">[ SIM ]</button>
+        <button id="mode-live" class="px-2 py-0.5 text-zinc-400 hover:text-zinc-200 rounded-sm">[ LIVE HW ]</button>
       </div>
 
       <!-- Emergency Stop -->
       <button id="btn-estop"
-        class="font-mono text-[11px] font-bold px-2.5 py-1 bg-crimson-500 text-white border border-red-400 rounded-sm hover:bg-red-600 tracking-wide">
-        [ EMERGENCY STOP ]
+        class="font-mono text-[10px] font-bold px-2.5 py-1 bg-crimson-500 text-white border border-red-400 rounded-sm hover:bg-red-600 tracking-wide whitespace-nowrap">
+        [ E-STOP ]
       </button>
     </div>
   </header>
@@ -243,7 +247,13 @@
       <div class="border border-borderline bg-obsidian rounded-sm p-2.5">
         <div class="flex items-center justify-between mb-2">
           <span class="font-mono text-[10px] font-semibold text-zinc-400 tracking-wider">FAULT ISOLATION MATRIX</span>
-          <span id="diag-verdict-tag" class="font-mono text-[10px] text-zinc-500">STANDBY</span>
+          <div class="flex items-center gap-2">
+            <span id="diag-verdict-tag" class="font-mono text-[10px] text-zinc-500">STANDBY</span>
+            <button id="btn-export-report" title="Download Diagnostic Incident Report (.md)"
+              class="font-mono text-[10px] px-1.5 py-0.5 bg-panel border border-borderline hover:border-amber-500 text-zinc-300 rounded-sm">
+              [ EXPORT REPORT ]
+            </button>
+          </div>
         </div>
         <table class="w-full font-mono text-[11px] border-collapse">
           <tbody>
@@ -276,6 +286,64 @@
 
     </aside>
   </main>
+
+  <!-- HARDWARE SETUP & DEVICE SCANNER MODAL (Hidden until triggered) -->
+  <div id="hardware-modal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
+    <div class="w-full max-w-2xl bg-panel border border-cyan-500/70 rounded-sm overflow-hidden shadow-2xl">
+      <div class="px-4 py-2.5 bg-obsidian border-b border-borderline flex items-center justify-between">
+        <span class="font-mono text-xs font-bold text-cyan-500 tracking-wider">HARDWARE SETUP // USB DEVICE SCANNER</span>
+        <button id="btn-close-hw" class="font-mono text-xs text-zinc-400 hover:text-zinc-100">[X]</button>
+      </div>
+      <div class="p-4 space-y-4 text-xs">
+        <!-- Live USB Scan -->
+        <div class="bg-obsidian border border-borderline rounded-sm p-3 space-y-2">
+          <div class="flex items-center justify-between">
+            <span class="font-mono text-[11px] font-semibold text-zinc-300">LIVE DETECTED USB DEVICES (VIA :9001)</span>
+            <button id="btn-rescan-usb"
+              class="font-mono text-[10px] px-2 py-0.5 bg-panel border border-cyan-500 text-cyan-500 hover:bg-cyan-500 hover:text-obsidian rounded-sm">
+              [ RESCAN USB ]
+            </button>
+          </div>
+          <div class="grid grid-cols-2 gap-3 font-mono text-[11px]">
+            <div class="border border-borderline bg-panel p-2 rounded-sm">
+              <div class="text-zinc-400 text-[10px] mb-1">HDMI-TO-USB UVC CAPTURE</div>
+              <div id="hw-uvc-list" class="text-zinc-200">Scanning...</div>
+            </div>
+            <div class="border border-borderline bg-panel p-2 rounded-sm">
+              <div class="text-zinc-400 text-[10px] mb-1">SERIAL HID (ESP32-S3 / PICO)</div>
+              <div id="hw-serial-list" class="text-zinc-200">Scanning...</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- 2-Step Operator Guide -->
+        <div class="grid grid-cols-2 gap-3">
+          <div class="bg-obsidian border border-borderline rounded-sm p-3 space-y-1.5">
+            <div class="font-mono text-[11px] font-semibold text-amber-500">1. FLASH FIRMWARE (ONE-TIME)</div>
+            <p class="text-zinc-300 leading-relaxed">
+              Use any off-the-shelf <span class="font-mono text-zinc-100">ESP32-S3</span> (USB-OTG) or <span class="font-mono text-zinc-100">Raspberry Pi Pico</span>.
+              Upload <span class="font-mono text-cyan-500">firmware/esp32s3_pico_hid/phantomhid_firmware.ino</span> via Arduino IDE or PlatformIO:
+            </p>
+            <div class="font-mono text-[10px] bg-panel border border-borderline p-1.5 text-zinc-300 rounded-sm">
+              pio run -e esp32s3 -t upload
+            </div>
+            <button id="btn-dl-firmware"
+              class="w-full font-mono text-[11px] font-semibold py-1.5 bg-amber-500 text-obsidian hover:bg-amber-400 rounded-sm mt-1">
+              [ DOWNLOAD FIRMWARE + GUIDE (.ZIP) ]
+            </button>
+          </div>
+          <div class="bg-obsidian border border-borderline rounded-sm p-3 space-y-1.5">
+            <div class="font-mono text-[11px] font-semibold text-amber-500">2. CONNECT 2 CABLES &amp; GO LIVE</div>
+            <ul class="text-zinc-300 space-y-1 list-disc list-inside">
+              <li><span class="font-mono text-zinc-100">Target HDMI</span> &rarr; UVC Dongle &rarr; <span class="font-mono text-zinc-100">Host USB</span></li>
+              <li><span class="font-mono text-zinc-100">Host UART/COM</span> &rarr; ESP32-S3 (<span class="font-mono text-zinc-100">USB-OTG</span>) &rarr; <span class="font-mono text-zinc-100">Target USB</span></li>
+              <li>Click <span class="font-mono text-amber-500">[ LIVE HARDWARE ]</span> in the top bar.</li>
+            </ul>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
 
   <!-- SAFETY INTERLOCK MODAL (Hidden until triggered) -->
   <div id="safety-modal" class="hidden fixed inset-0 bg-black/80 z-50 flex items-center justify-center p-4">
@@ -363,6 +431,39 @@
       el('model-popover').classList.add('hidden');
     });
 
+    // Hardware Setup & USB Scanner Modal
+    async function scanHardwareDevices() {
+      el('hw-uvc-list').textContent = 'Scanning...';
+      el('hw-serial-list').textContent = 'Scanning...';
+      try {
+        const res = await fetch('/api/hardware/devices');
+        if (!res.ok) throw new Error('Bridge offline');
+        const data = await res.json();
+        const uvc = data.uvc_devices || [];
+        const ser = data.serial_ports || [];
+        el('hw-uvc-list').innerHTML = uvc.length
+          ? uvc.map((d) => `<div class="text-emerald-500 truncate">${escapeHtml(d.name)}</div>`).join('')
+          : '<span class="text-zinc-500">None detected (Simulation ready)</span>';
+        el('hw-serial-list').innerHTML = ser.length
+          ? ser.map((p) => `<div class="text-cyan-500 truncate">${escapeHtml(p.port_name)} - ${escapeHtml(p.product)}</div>`).join('')
+          : '<span class="text-zinc-500">None detected (Simulation ready)</span>';
+      } catch (err) {
+        el('hw-uvc-list').innerHTML = '<span class="text-crimson-500">Bridge :9001 offline</span>';
+        el('hw-serial-list').innerHTML = '<span class="text-crimson-500">Bridge :9001 offline</span>';
+      }
+    }
+    el('btn-hw-setup').addEventListener('click', () => {
+      el('hardware-modal').classList.remove('hidden');
+      scanHardwareDevices();
+    });
+    el('btn-close-hw').addEventListener('click', () => {
+      el('hardware-modal').classList.add('hidden');
+    });
+    el('btn-rescan-usb').addEventListener('click', scanHardwareDevices);
+    el('btn-dl-firmware').addEventListener('click', () => {
+      window.location.href = '/api/hardware/firmware/download';
+    });
+
     el('btn-test-conn').addEventListener('click', async () => {
       const cfg = saveByok();
       el('byok-test-status').textContent = 'TESTING...';
@@ -383,13 +484,18 @@
       }
     });
 
-    // Live frame refresh
-    function refreshFrame() {
+    // Live MJPEG video stream (~30 FPS native browser decoding)
+    function startMjpegStream() {
       const img = el('target-frame');
-      img.src = `/api/frame/raw?t=${Date.now()}`;
+      img.src = `/api/stream/mjpeg?t=${Date.now()}`;
     }
-    setInterval(refreshFrame, 350);
-    refreshFrame();
+    el('target-frame').addEventListener('error', () => {
+      setTimeout(startMjpegStream, 1000);
+    });
+    function refreshFrame() {
+      // No-op when MJPEG stream is active; kept for instant-action call sites
+    }
+    startMjpegStream();
 
     // Viewport mouse tracking & absolute click injection
     const viewport = el('viewport-box');
@@ -426,13 +532,22 @@
     });
 
     // Scenario & Mode toggles
+    let modeUpdating = false;
     el('scenario-select').addEventListener('change', async (e) => {
-      await fetch('/api/hardware/mode', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ mock_scenario: e.target.value }),
-      });
-      refreshFrame();
+      modeUpdating = true;
+      try {
+        el('mode-sim').className = 'px-2 py-0.5 bg-amber-500 text-obsidian font-semibold rounded-sm';
+        el('mode-live').className = 'px-2 py-0.5 text-zinc-400 hover:text-zinc-200 rounded-sm';
+        await fetch('/api/hardware/mode', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ capture_mode: 'mock', hid_mode: 'simulation', mock_scenario: e.target.value }),
+        });
+        refreshFrame();
+        await pollStatus();
+      } finally {
+        modeUpdating = false;
+      }
     });
 
     async function setHardwareMode(isLive) {
@@ -472,6 +587,7 @@
 
     el('btn-estop').addEventListener('click', async () => {
       await fetch('/api/goal/stop', { method: 'POST' });
+      await pollStatus();
     });
 
     // Diagnostic probe
@@ -483,6 +599,10 @@
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ probe_x: 500, probe_y: 500, include_keyboard_probe: true }),
       });
+    });
+
+    el('btn-export-report').addEventListener('click', () => {
+      window.location.href = '/api/diagnostics/export?format=markdown';
     });
 
     // Safety Interlock Modal
@@ -508,24 +628,24 @@
         const st = await res.json();
 
         // Bridge pill
-        el('pill-bridge').textContent = st.bridge_connected ? 'RUST BRIDGE: :9001 [OK]' : 'RUST BRIDGE: OFFLINE';
+        el('pill-bridge').textContent = st.bridge_connected ? 'BRIDGE :9001 [OK]' : 'BRIDGE OFFLINE';
         el('pill-bridge').className = st.bridge_connected
-          ? 'font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-emerald-500/50 rounded-sm text-emerald-500'
-          : 'font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-crimson-500 rounded-sm text-crimson-500';
+          ? 'font-mono text-[10px] px-2 py-0.5 bg-obsidian border border-emerald-500/50 rounded-sm text-emerald-500 whitespace-nowrap shrink-0'
+          : 'font-mono text-[10px] px-2 py-0.5 bg-obsidian border border-crimson-500 rounded-sm text-crimson-500 whitespace-nowrap shrink-0';
 
         // Signal pill
-        const resStr = st.resolution ? `${st.resolution[0]}x${st.resolution[1]}@60` : '--';
-        const uvcTag = st.capture_mode === 'uvc' && st.uvc_device ? ` [${st.uvc_device}]` : '';
-        el('pill-signal').textContent = `HDMI: ${resStr}${uvcTag} (${st.signal_status.toUpperCase()})`;
+        const resStr = st.resolution ? `${st.resolution[0]}x${st.resolution[1]}` : '--';
+        el('pill-signal').title = st.uvc_device ? `UVC: ${st.uvc_device}` : 'Video Signal';
+        el('pill-signal').textContent = `HDMI: ${resStr} (${st.signal_status.toUpperCase()})`;
         el('pill-signal').className = st.signal_status === 'active'
-          ? 'font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-emerald-500/50 rounded-sm text-emerald-500'
-          : 'font-mono text-[11px] px-2 py-0.5 bg-obsidian border border-crimson-500 rounded-sm text-crimson-500';
+          ? 'font-mono text-[10px] px-2 py-0.5 bg-obsidian border border-emerald-500/50 rounded-sm text-emerald-500 whitespace-nowrap shrink-0'
+          : 'font-mono text-[10px] px-2 py-0.5 bg-obsidian border border-crimson-500 rounded-sm text-crimson-500 whitespace-nowrap shrink-0';
 
         const serTag = st.serial_port ? ` (${st.serial_port})` : '';
-        el('pill-hid').textContent = `HID TARGET: ${String(st.hid_mode).toUpperCase()}${serTag}`;
+        el('pill-hid').textContent = `HID: ${st.hid_mode === 'simulation' ? 'SIM' : 'SERIAL'}${serTag}`;
         el('agent-state-badge').textContent = `AGENT: ${String(st.agent_state).toUpperCase()} (${st.step_count})`;
 
-        if (st.mock_scenario && el('scenario-select').value !== st.mock_scenario) {
+        if (!modeUpdating && document.activeElement !== el('scenario-select') && st.mock_scenario && el('scenario-select').value !== st.mock_scenario) {
           el('scenario-select').value = st.mock_scenario;
         }
 

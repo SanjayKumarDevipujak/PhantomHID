@@ -1,10 +1,15 @@
+from datetime import datetime, timezone
+import io
+import json
 from pathlib import Path
 from typing import Any, Optional
+import zipfile
 
 from fastapi import FastAPI, HTTPException, Response
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
+import httpx
 from pydantic import BaseModel
 
 from app.bridge_client import BridgeClient
@@ -40,9 +45,28 @@ async def serve_index() -> FileResponse:
 async def proxy_frame_raw() -> Response:
     try:
         data = await bridge.get_frame_raw()
-        return Response(content=data, media_type="image/jpeg")
+        return Response(
+            content=data,
+            media_type="image/jpeg",
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+        )
     except Exception as exc:
         raise HTTPException(status_code=502, detail=f"Bridge unavailable: {exc}")
+
+
+@app.get("/api/stream/mjpeg")
+async def proxy_stream_mjpeg() -> StreamingResponse:
+    async def iter_mjpeg():
+        async with httpx.AsyncClient(timeout=None) as client:
+            async with client.stream("GET", f"{bridge.base_url}/stream/mjpeg") as resp:
+                async for chunk in resp.aiter_bytes():
+                    yield chunk
+
+    return StreamingResponse(
+        iter_mjpeg(),
+        media_type="multipart/x-mixed-replace; boundary=frame",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.get("/api/status")
@@ -159,10 +183,103 @@ async def diagnostics_run(req: DiagnosticRunRequest) -> dict[str, Any]:
     return result
 
 
+@app.get("/api/diagnostics/export")
+async def diagnostics_export(format: str = "markdown") -> Response:
+    ts = datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%SZ")
+    health_data: dict[str, Any] = {}
+    frame_data: dict[str, Any] = {}
+    try:
+        health_data = await bridge.health()
+        frame_data = await bridge.get_frame()
+    except Exception:
+        pass
+
+    report = {
+        "generated_utc": datetime.now(timezone.utc).isoformat(),
+        "agent_state": controller.agent_state,
+        "goal": controller.goal,
+        "bridge_health": health_data,
+        "last_diagnostic": controller.last_diagnostic,
+        "recent_logs": controller.logs[-40:],
+        "snapshot_timestamp_ms": frame_data.get("timestamp_ms"),
+        "snapshot_image_base64": frame_data.get("image_base64"),
+    }
+
+    if format.lower() == "json":
+        return Response(
+            content=json.dumps(report, indent=2),
+            media_type="application/json",
+            headers={"Content-Disposition": f'attachment; filename="phantomhid_report_{ts}.json"'},
+        )
+
+    diag = controller.last_diagnostic or {}
+    lines = [
+        f"# PhantomHID Diagnostic Incident Report ({ts})",
+        "",
+        f"- **Generated (UTC):** {report['generated_utc']}",
+        f"- **Capture Mode:** `{health_data.get('capture_mode', 'unknown')}` | **HID Mode:** `{health_data.get('hid_mode', 'unknown')}`",
+        f"- **Signal Status:** `{health_data.get('signal_status', 'unknown')}` ({health_data.get('resolution', [])})",
+        f"- **Agent State:** `{controller.agent_state}`",
+        "",
+        "## Fault Isolation Verdict",
+        f"- **Verdict:** `{diag.get('verdict', 'unprobed')}`",
+        f"- **Summary:** {diag.get('summary', 'No diagnostic probe run yet.')}",
+        f"- **Mouse Probe Reacted:** `{diag.get('mouse_probe_reacted', False)}` (diff=`{diag.get('mouse_diff_score', 0.0)}`)",
+        f"- **Keyboard Probe Reacted:** `{diag.get('keyboard_probe_reacted', False)}` (diff=`{diag.get('keyboard_diff_score', 0.0)}`)",
+        "",
+        "## Recent Execution Log",
+        "```text",
+    ]
+    for entry in controller.logs[-30:]:
+        lines.append(f"{entry['ts']} [{entry['tag']}] {entry['message']}")
+    lines.append("```")
+    if frame_data.get("image_base64"):
+        lines.extend([
+            "",
+            "## Target Screen Snapshot",
+            f"![Target Snapshot](data:image/jpeg;base64,{frame_data['image_base64']})",
+        ])
+
+    return Response(
+        content="\n".join(lines),
+        media_type="text/markdown; charset=utf-8",
+        headers={"Content-Disposition": f'attachment; filename="phantomhid_report_{ts}.md"'},
+    )
+
+
 class HardwareModeRequest(BaseModel):
     capture_mode: Optional[str] = None
     hid_mode: Optional[str] = None
     mock_scenario: Optional[str] = None
+
+
+@app.get("/api/hardware/devices")
+async def hardware_devices() -> dict[str, Any]:
+    try:
+        return await bridge.get_devices()
+    except Exception as exc:
+        raise HTTPException(status_code=502, detail=f"Bridge unavailable: {exc}")
+
+
+@app.get("/api/hardware/firmware/download")
+async def download_firmware_bundle() -> Response:
+    fw_dir = BASE_DIR.parent / "firmware" / "esp32s3_pico_hid"
+    files = ["phantomhid_firmware.ino", "platformio.ini", "README.md"]
+    if not fw_dir.exists():
+        raise HTTPException(status_code=404, detail="Firmware directory not found")
+
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for fname in files:
+            fpath = fw_dir / fname
+            if fpath.exists():
+                zf.write(fpath, arcname=f"esp32s3_pico_hid/{fname}")
+
+    return Response(
+        content=buf.getvalue(),
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="phantomhid_firmware_esp32s3_pico.zip"'},
+    )
 
 
 @app.post("/api/hardware/mode")

@@ -12,6 +12,12 @@ class BridgeClient:
             r.raise_for_status()
             return r.json()
 
+    async def get_devices(self) -> dict[str, Any]:
+        async with httpx.AsyncClient(timeout=4.0) as client:
+            r = await client.get(f"{self.base_url}/hardware/devices")
+            r.raise_for_status()
+            return r.json()
+
     async def get_frame(self) -> dict[str, Any]:
         async with httpx.AsyncClient(timeout=5.0) as client:
             r = await client.get(f"{self.base_url}/frame")
