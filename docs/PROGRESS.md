@@ -19,7 +19,7 @@
 ## Phase 2: Real HDMI Capture & Serial HID
 - [x] Implement `capture/uvc.rs` (HDMI-to-USB UVC auto-detection & capture via `nokhwa`)
 - [x] Implement `hid/serial.rs` (serial port auto-detection & protocol framing to ESP32-S3 / Raspberry Pi Pico)
-- [x] Create `firmware/esp32s3_pico_hid/` USB composite Keyboard + Mouse firmware (`phantomhid_firmware.ino`, `platformio.ini`, `README.md`)
+- [x] Create `firmware/esp32s3_pico_hid/` USB composite Keyboard + True Absolute Mouse (`0..32767`) firmware (`phantomhid_firmware.ino`, `platformio.ini`, `README.md`)
 - [ ] Add screen aspect-ratio / letterbox calibration for accurate `(x, y)` mapping
 - [ ] Verify real hardware capture + HID injection on a physical target machine
 

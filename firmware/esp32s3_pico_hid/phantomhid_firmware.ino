@@ -1,9 +1,10 @@
 /*
  * PhantomHID USB HID Bridge Firmware (ESP32-S3 / Raspberry Pi Pico)
+ * True Absolute Mouse (0..32767) + USB Keyboard
  *
  * Receives compact ASCII commands over UART/Serial (115200 baud) from hardware-bridge:
  *   M,<hx>,<hy>,<CLICK|DBLCLICK|RCLICK|MOVE>,<LEFT|RIGHT>
- *     - hx, hy: 0..32767 absolute USB mouse coordinates
+ *     - hx, hy: 0..32767 absolute USB mouse coordinates (0,0 = top-left; 32767,32767 = bottom-right)
  *   K,<KEY_NAME>
  *     - e.g. F2, F10, F12, ESC, ENTER, DEL, TAB, UP, DOWN, LEFT, RIGHT, CTRL+ALT+DEL
  *   T,<TEXT>
@@ -14,16 +15,77 @@
 
 #if defined(ARDUINO_ARCH_ESP32)
   #include "USB.h"
+  #include "USBHID.h"
   #include "USBHIDKeyboard.h"
-  #include "USBHIDMouse.h"
+
+  USBHID HID;
   USBHIDKeyboard Keyboard;
-  USBHIDMouse Mouse;
-  #define CMD_SERIAL Serial0  // Hardware UART0 (or Serial if CDC-on-boot is disabled)
+
+  #define REPORT_ID_ABSMOUSE 0x03
+  #define CMD_SERIAL Serial0
+
+  // Custom HID Report Descriptor for 16-bit Absolute Mouse (0..32767)
+  static const uint8_t abs_mouse_report_desc[] = {
+    0x05, 0x01,        // Usage Page (Generic Desktop)
+    0x09, 0x02,        // Usage (Mouse)
+    0xA1, 0x01,        // Collection (Application)
+    0x85, REPORT_ID_ABSMOUSE,
+    0x09, 0x01,        //   Usage (Pointer)
+    0xA1, 0x00,        //   Collection (Physical)
+    0x05, 0x09,        //     Usage Page (Button)
+    0x19, 0x01,        //     Usage Minimum (Button 1)
+    0x29, 0x03,        //     Usage Maximum (Button 3)
+    0x15, 0x00,        //     Logical Minimum (0)
+    0x25, 0x01,        //     Logical Maximum (1)
+    0x95, 0x03,        //     Report Count (3)
+    0x75, 0x01,        //     Report Size (1)
+    0x81, 0x02,        //     Input (Data,Var,Abs)
+    0x95, 0x01,        //     Report Count (1)
+    0x75, 0x05,        //     Report Size (5)
+    0x81, 0x03,        //     Input (Const,Var,Abs)
+    0x05, 0x01,        //     Usage Page (Generic Desktop)
+    0x09, 0x30,        //     Usage (X)
+    0x09, 0x31,        //     Usage (Y)
+    0x15, 0x00,        //     Logical Minimum (0)
+    0x26, 0xFF, 0x7F,  //     Logical Maximum (32767)
+    0x75, 0x10,        //     Report Size (16)
+    0x95, 0x02,        //     Report Count (2)
+    0x81, 0x02,        //     Input (Data,Var,Abs) - Absolute coordinates
+    0xC0,              //   End Collection
+    0xC0               // End Collection
+  };
+
+  class PhantomAbsMouse : public USBHIDDevice {
+  public:
+    PhantomAbsMouse() {
+      static bool initialized = false;
+      if (!initialized) {
+        initialized = true;
+        HID.addDevice(this, sizeof(abs_mouse_report_desc));
+      }
+    }
+    void begin() { HID.begin(); }
+    uint16_t _onGetDescriptor(uint8_t* buffer) override {
+      memcpy(buffer, abs_mouse_report_desc, sizeof(abs_mouse_report_desc));
+      return sizeof(abs_mouse_report_desc);
+    }
+    void sendState(uint8_t buttons, uint16_t x, uint16_t y) {
+      uint8_t report[5];
+      report[0] = buttons & 0x07;
+      report[1] = x & 0xFF;
+      report[2] = (x >> 8) & 0xFF;
+      report[3] = y & 0xFF;
+      report[4] = (y >> 8) & 0xFF;
+      HID.SendReport(REPORT_ID_ABSMOUSE, report, sizeof(report));
+    }
+  };
+
+  PhantomAbsMouse AbsMouse;
 #else
-  // Raspberry Pi Pico (earlephilhower/arduino-pico core with TinyUSB)
+  // Raspberry Pi Pico (earlephilhower/arduino-pico core with native MouseAbsolute)
   #include <Keyboard.h>
-  #include <Mouse.h>
-  #define CMD_SERIAL Serial1  // UART0 GP0/GP1 (or Serial if using USB-CDC + separate USB-HID)
+  #include <MouseAbsolute.h>
+  #define CMD_SERIAL Serial1
 #endif
 
 String inputLine = "";
@@ -33,14 +95,14 @@ void setup() {
 
 #if defined(ARDUINO_ARCH_ESP32)
   Keyboard.begin();
-  Mouse.begin();
+  AbsMouse.begin();
   USB.begin();
 #else
   Keyboard.begin();
-  Mouse.begin();
+  MouseAbsolute.begin();
 #endif
 
-  CMD_SERIAL.println("PHANTOMHID_READY");
+  CMD_SERIAL.println("PHANTOMHID_READY_ABS");
 }
 
 void loop() {
@@ -56,6 +118,47 @@ void loop() {
       inputLine += c;
     }
   }
+}
+
+void moveAndClickAbsolute(uint16_t hx, uint16_t hy, const String& action, const String& button) {
+  uint16_t cx = min<uint16_t>(hx, 32767);
+  uint16_t cy = min<uint16_t>(hy, 32767);
+
+#if defined(ARDUINO_ARCH_ESP32)
+  uint8_t btnMask = (button == "RIGHT") ? 0x02 : 0x01;
+  AbsMouse.sendState(0x00, cx, cy);
+  delay(15);
+
+  if (action == "CLICK") {
+    AbsMouse.sendState(btnMask, cx, cy);
+    delay(35);
+    AbsMouse.sendState(0x00, cx, cy);
+  } else if (action == "DBLCLICK") {
+    for (int i = 0; i < 2; i++) {
+      AbsMouse.sendState(0x01, cx, cy);
+      delay(30);
+      AbsMouse.sendState(0x00, cx, cy);
+      delay(50);
+    }
+  } else if (action == "RCLICK") {
+    AbsMouse.sendState(0x02, cx, cy);
+    delay(35);
+    AbsMouse.sendState(0x00, cx, cy);
+  }
+#else
+  MouseAbsolute.move(cx, cy, 0);
+  delay(15);
+
+  if (action == "CLICK") {
+    MouseAbsolute.click(button == "RIGHT" ? MOUSE_RIGHT : MOUSE_LEFT);
+  } else if (action == "DBLCLICK") {
+    MouseAbsolute.click(MOUSE_LEFT);
+    delay(60);
+    MouseAbsolute.click(MOUSE_LEFT);
+  } else if (action == "RCLICK") {
+    MouseAbsolute.click(MOUSE_RIGHT);
+  }
+#endif
 }
 
 void processCommand(const String& cmd) {
@@ -86,27 +189,13 @@ void processCommand(const String& cmd) {
     int c3 = cmd.indexOf(',', c2 + 1);
     if (c1 < 0 || c2 < 0 || c3 < 0) return;
 
-    int hx = cmd.substring(2, c1).toInt();
-    int hy = cmd.substring(c1 + 1, c2).toInt();
+    uint16_t hx = (uint16_t)cmd.substring(2, c1).toInt();
+    uint16_t hy = (uint16_t)cmd.substring(c1 + 1, c2).toInt();
     String action = cmd.substring(c2 + 1, c3);
     String button = cmd.substring(c3 + 1);
 
-    // Map 0..32767 to relative/screen delta or absolute depending on core support
-    // Note: For true absolute HID descriptor on Pico/ESP32-S3, use TinyUSB Absolute Mouse report.
-    int8_t dx = constrain((hx - 16384) / 256, -127, 127);
-    int8_t dy = constrain((hy - 16384) / 256, -127, 127);
-    Mouse.move(dx, dy);
-
-    if (action == "CLICK") {
-      Mouse.click(button == "RIGHT" ? MOUSE_RIGHT : MOUSE_LEFT);
-    } else if (action == "DBLCLICK") {
-      Mouse.click(MOUSE_LEFT);
-      delay(60);
-      Mouse.click(MOUSE_LEFT);
-    } else if (action == "RCLICK") {
-      Mouse.click(MOUSE_RIGHT);
-    }
-    CMD_SERIAL.println("OK,MOUSE");
+    moveAndClickAbsolute(hx, hy, action, button);
+    CMD_SERIAL.println("OK,MOUSE_ABS");
   }
 }
 
